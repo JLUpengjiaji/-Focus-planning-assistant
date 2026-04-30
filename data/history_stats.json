@@ -1,0 +1,121 @@
+{
+  "2026-04-24": {
+    "date": "2026-04-24",
+    "focus_sessions": 2,
+    "total_focus_minutes": 50,
+    "completed_tasks": 1,
+    "total_tasks": 3,
+    "tasks_by_priority": {
+      "高": 1,
+      "中": 1,
+      "低": 1
+    },
+    "completed_by_priority": {
+      "高": 1,
+      "中": 0,
+      "低": 0
+    }
+  },
+  "2026-04-25": {
+    "date": "2026-04-25",
+    "focus_sessions": 3,
+    "total_focus_minutes": 75,
+    "completed_tasks": 2,
+    "total_tasks": 4,
+    "tasks_by_priority": {
+      "高": 2,
+      "中": 1,
+      "低": 1
+    },
+    "completed_by_priority": {
+      "高": 1,
+      "中": 1,
+      "低": 0
+    }
+  },
+  "2026-04-26": {
+    "date": "2026-04-26",
+    "focus_sessions": 1,
+    "total_focus_minutes": 25,
+    "completed_tasks": 1,
+    "total_tasks": 2,
+    "tasks_by_priority": {
+      "高": 0,
+      "中": 1,
+      "低": 1
+    },
+    "completed_by_priority": {
+      "高": 0,
+      "中": 1,
+      "低": 0
+    }
+  },
+  "2026-04-27": {
+    "date": "2026-04-27",
+    "focus_sessions": 4,
+    "total_focus_minutes": 100,
+    "completed_tasks": 3,
+    "total_tasks": 5,
+    "tasks_by_priority": {
+      "高": 2,
+      "中": 2,
+      "低": 1
+    },
+    "completed_by_priority": {
+      "高": 2,
+      "中": 1,
+      "低": 0
+    }
+  },
+  "2026-04-28": {
+    "date": "2026-04-28",
+    "focus_sessions": 2,
+    "total_focus_minutes": 60,
+    "completed_tasks": 2,
+    "total_tasks": 3,
+    "tasks_by_priority": {
+      "高": 1,
+      "中": 1,
+      "低": 1
+    },
+    "completed_by_priority": {
+      "高": 1,
+      "中": 1,
+      "低": 0
+    }
+  },
+  "2026-04-29": {
+    "date": "2026-04-29",
+    "focus_sessions": 5,
+    "total_focus_minutes": 150,
+    "completed_tasks": 4,
+    "total_tasks": 5,
+    "tasks_by_priority": {
+      "高": 2,
+      "中": 2,
+      "低": 1
+    },
+    "completed_by_priority": {
+      "高": 2,
+      "中": 1,
+      "低": 1
+    }
+  },
+  "2026-04-30": {
+    "date": "2026-04-30",
+    "focus_sessions": 4,
+    "total_focus_minutes": 120,
+    "completed_tasks": 2,
+    "total_tasks": 3,
+    "tasks_by_priority": {
+      "高": 1,
+      "中": 1,
+      "低": 1
+    },
+    "completed_by_priority": {
+      "高": 1,
+      "中": 0,
+      "低": 1
+    }
+  }
+}
