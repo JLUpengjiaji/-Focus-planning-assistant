@@ -1,10 +1,19 @@
 import tkinter as tk
-from tkinter import ttk, messagebox, scrolledtext
+from tkinter import ttk, messagebox, scrolledtext, filedialog
 import json
 import os
+import csv
 from datetime import datetime, date, timedelta
 from threading import Thread
 import time
+
+try:
+    import matplotlib.pyplot as plt
+    from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+    from matplotlib.figure import Figure
+    MATPLOTLIB_AVAILABLE = True
+except ImportError:
+    MATPLOTLIB_AVAILABLE = False
 
 class FocusPlannerApp:
     def __init__(self, root):
@@ -17,7 +26,10 @@ class FocusPlannerApp:
         self.tasks_file = os.path.join(self.data_dir, "tasks.json")
         self.settings_file = os.path.join(self.data_dir, "settings.json")
         self.stats_file = os.path.join(self.data_dir, "stats.json")
+        self.history_stats_file = os.path.join(self.data_dir, "history_stats.json")
         self.timer_file = os.path.join(self.data_dir, "timer_state.json")
+        
+        self.history_stats = {}
         
         self.ensure_data_dir()
         
@@ -92,6 +104,10 @@ class FocusPlannerApp:
                     if saved_stats.get("date") == str(date.today()):
                         self.stats = saved_stats
                     else:
+                        old_date = saved_stats.get("date")
+                        if old_date and old_date != str(date.today()):
+                            self.save_daily_stats_to_history(old_date, saved_stats)
+                        
                         self.stats["date"] = str(date.today())
                         self.stats["focus_sessions"] = 0
                         self.stats["total_focus_minutes"] = 0
@@ -99,6 +115,13 @@ class FocusPlannerApp:
                         self.stats["total_tasks_today"] = 0
             except:
                 pass
+        
+        if os.path.exists(self.history_stats_file):
+            try:
+                with open(self.history_stats_file, "r", encoding="utf-8") as f:
+                    self.history_stats = json.load(f)
+            except:
+                self.history_stats = {}
         
         if os.path.exists(self.timer_file):
             try:
@@ -122,6 +145,54 @@ class FocusPlannerApp:
             except:
                 pass
     
+    def save_daily_stats_to_history(self, date_str, daily_stats):
+        if date_str not in self.history_stats:
+            self.history_stats[date_str] = {
+                "date": date_str,
+                "focus_sessions": 0,
+                "total_focus_minutes": 0,
+                "completed_tasks": 0,
+                "total_tasks": 0,
+                "tasks_by_priority": {"高": 0, "中": 0, "低": 0},
+                "completed_by_priority": {"高": 0, "中": 0, "低": 0}
+            }
+        
+        self.history_stats[date_str]["focus_sessions"] = daily_stats.get("focus_sessions", 0)
+        self.history_stats[date_str]["total_focus_minutes"] = daily_stats.get("total_focus_minutes", 0)
+        self.history_stats[date_str]["completed_tasks"] = daily_stats.get("completed_tasks_today", 0)
+        self.history_stats[date_str]["total_tasks"] = daily_stats.get("total_tasks_today", 0)
+        
+        self.update_tasks_stats_for_date(date_str)
+        
+        with open(self.history_stats_file, "w", encoding="utf-8") as f:
+            json.dump(self.history_stats, f, ensure_ascii=False, indent=2)
+    
+    def update_tasks_stats_for_date(self, date_str):
+        if date_str not in self.history_stats:
+            self.history_stats[date_str] = {
+                "date": date_str,
+                "focus_sessions": 0,
+                "total_focus_minutes": 0,
+                "completed_tasks": 0,
+                "total_tasks": 0,
+                "tasks_by_priority": {"高": 0, "中": 0, "低": 0},
+                "completed_by_priority": {"高": 0, "中": 0, "低": 0}
+            }
+        
+        tasks_on_date = [t for t in self.tasks if t.get("created_at", "").startswith(date_str)]
+        completed_on_date = [t for t in tasks_on_date if t.get("completed") and t.get("completed_at", "").startswith(date_str)]
+        
+        self.history_stats[date_str]["total_tasks"] = len(tasks_on_date)
+        self.history_stats[date_str]["completed_tasks"] = len(completed_on_date)
+        
+        for priority in ["高", "中", "低"]:
+            self.history_stats[date_str]["tasks_by_priority"][priority] = len(
+                [t for t in tasks_on_date if t.get("priority") == priority]
+            )
+            self.history_stats[date_str]["completed_by_priority"][priority] = len(
+                [t for t in completed_on_date if t.get("priority") == priority]
+            )
+    
     def save_data(self):
         self.ensure_data_dir()
         
@@ -133,6 +204,8 @@ class FocusPlannerApp:
         
         with open(self.stats_file, "w", encoding="utf-8") as f:
             json.dump(self.stats, f, ensure_ascii=False, indent=2)
+        
+        self.save_daily_stats_to_history(str(date.today()), self.stats)
         
         timer_state = {
             "date": str(date.today()),
@@ -148,23 +221,26 @@ class FocusPlannerApp:
             json.dump(timer_state, f, ensure_ascii=False, indent=2)
     
     def setup_ui(self):
-        main_frame = ttk.Frame(self.root, padding="10")
-        main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
-        
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(0, weight=1)
-        main_frame.columnconfigure(0, weight=3)
-        main_frame.columnconfigure(1, weight=1)
-        main_frame.rowconfigure(0, weight=1)
         
-        left_frame = ttk.Frame(main_frame)
+        self.notebook = ttk.Notebook(self.root)
+        self.notebook.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=10, pady=10)
+        
+        main_tab = ttk.Frame(self.notebook)
+        main_tab.columnconfigure(0, weight=3)
+        main_tab.columnconfigure(1, weight=1)
+        main_tab.rowconfigure(0, weight=1)
+        self.notebook.add(main_tab, text="主页")
+        
+        left_frame = ttk.Frame(main_tab)
         left_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 10))
         left_frame.columnconfigure(0, weight=1)
         left_frame.rowconfigure(0, weight=1)
         
         self.create_task_section(left_frame)
         
-        right_frame = ttk.Frame(main_frame)
+        right_frame = ttk.Frame(main_tab)
         right_frame.grid(row=0, column=1, sticky=(tk.W, tk.E, tk.N, tk.S))
         right_frame.columnconfigure(0, weight=1)
         
@@ -182,6 +258,13 @@ class FocusPlannerApp:
         settings_frame.grid(row=2, column=0, sticky=(tk.W, tk.E))
         settings_frame.columnconfigure(0, weight=1)
         self.create_settings_section(settings_frame)
+        
+        report_tab = ttk.Frame(self.notebook)
+        report_tab.columnconfigure(0, weight=1)
+        report_tab.rowconfigure(1, weight=1)
+        self.notebook.add(report_tab, text="数据分析与周报")
+        
+        self.create_report_section(report_tab)
     
     def create_task_section(self, parent):
         task_frame = ttk.LabelFrame(parent, text="任务管理", padding="10")
@@ -330,6 +413,204 @@ class FocusPlannerApp:
         self.sessions_spin.grid(row=3, column=1, sticky=tk.W, pady=3, padx=5)
         
         ttk.Button(parent, text="应用设置", command=self.apply_settings).grid(row=4, column=0, columnspan=2, pady=10)
+    
+    def create_report_section(self, parent):
+        self.report_priority_var = tk.StringVar(value="全部")
+        self.chart_canvas = None
+        self.chart2_canvas = None
+        
+        filter_frame = ttk.LabelFrame(parent, text="筛选条件", padding="10")
+        filter_frame.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+        filter_frame.columnconfigure(3, weight=1)
+        
+        ttk.Label(filter_frame, text="优先级:").grid(row=0, column=0, sticky=tk.W, padx=(0, 5))
+        
+        priority_combo = ttk.Combobox(filter_frame, textvariable=self.report_priority_var, 
+                                        values=["全部", "高", "中", "低"], state="readonly", width=10)
+        priority_combo.grid(row=0, column=1, sticky=tk.W, padx=(0, 10))
+        priority_combo.bind("<<ComboboxSelected>>", self.on_priority_filter_change)
+        
+        self.refresh_report_btn = ttk.Button(filter_frame, text="刷新数据", command=self.refresh_report)
+        self.refresh_report_btn.grid(row=0, column=2, sticky=tk.W, padx=(0, 10))
+        
+        self.export_csv_btn = ttk.Button(filter_frame, text="导出CSV报告", command=self.export_report_csv)
+        self.export_csv_btn.grid(row=0, column=3, sticky=tk.W, padx=(0, 10))
+        
+        summary_frame = ttk.LabelFrame(parent, text="本周汇总", padding="10")
+        summary_frame.grid(row=1, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+        summary_frame.columnconfigure(0, weight=1)
+        summary_frame.columnconfigure(1, weight=1)
+        summary_frame.columnconfigure(2, weight=1)
+        summary_frame.columnconfigure(3, weight=1)
+        
+        self.week_total_sessions_label = ttk.Label(summary_frame, text="总专注次数: 0", font=("Arial", 12, "bold"))
+        self.week_total_sessions_label.grid(row=0, column=0, sticky=tk.W, pady=5, padx=10)
+        
+        self.week_total_minutes_label = ttk.Label(summary_frame, text="总专注时长: 0分钟", font=("Arial", 12, "bold"))
+        self.week_total_minutes_label.grid(row=0, column=1, sticky=tk.W, pady=5, padx=10)
+        
+        self.week_total_completed_label = ttk.Label(summary_frame, text="总完成任务: 0", font=("Arial", 12, "bold"))
+        self.week_total_completed_label.grid(row=0, column=2, sticky=tk.W, pady=5, padx=10)
+        
+        self.week_completion_rate_label = ttk.Label(summary_frame, text="整体完成率: 0%", font=("Arial", 12, "bold"))
+        self.week_completion_rate_label.grid(row=0, column=3, sticky=tk.W, pady=5, padx=10)
+        
+        charts_frame = ttk.Frame(parent)
+        charts_frame.grid(row=2, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
+        charts_frame.columnconfigure(0, weight=1)
+        charts_frame.columnconfigure(1, weight=1)
+        charts_frame.rowconfigure(0, weight=1)
+        
+        chart1_frame = ttk.LabelFrame(charts_frame, text="专注时长趋势（折线图）", padding="10")
+        chart1_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 5))
+        chart1_frame.columnconfigure(0, weight=1)
+        chart1_frame.rowconfigure(0, weight=1)
+        self.chart1_container = chart1_frame
+        
+        chart2_frame = ttk.LabelFrame(charts_frame, text="任务完成统计（柱状图）", padding="10")
+        chart2_frame.grid(row=0, column=1, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(5, 0))
+        chart2_frame.columnconfigure(0, weight=1)
+        chart2_frame.rowconfigure(0, weight=1)
+        self.chart2_container = chart2_frame
+        
+        detail_frame = ttk.LabelFrame(parent, text="每日详情", padding="10")
+        detail_frame.grid(row=3, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+        detail_frame.columnconfigure(0, weight=1)
+        detail_frame.rowconfigure(1, weight=1)
+        
+        columns = ("date", "focus_sessions", "focus_minutes", "completed_tasks", "total_tasks", "completion_rate")
+        self.report_tree = ttk.Treeview(detail_frame, columns=columns, show="headings", height=7)
+        
+        self.report_tree.heading("date", text="日期")
+        self.report_tree.heading("focus_sessions", text="专注次数")
+        self.report_tree.heading("focus_minutes", text="专注时长(分钟)")
+        self.report_tree.heading("completed_tasks", text="完成任务数")
+        self.report_tree.heading("total_tasks", text="总任务数")
+        self.report_tree.heading("completion_rate", text="完成率(%)")
+        
+        self.report_tree.column("date", width=100, anchor=tk.CENTER)
+        self.report_tree.column("focus_sessions", width=80, anchor=tk.CENTER)
+        self.report_tree.column("focus_minutes", width=120, anchor=tk.CENTER)
+        self.report_tree.column("completed_tasks", width=100, anchor=tk.CENTER)
+        self.report_tree.column("total_tasks", width=80, anchor=tk.CENTER)
+        self.report_tree.column("completion_rate", width=100, anchor=tk.CENTER)
+        
+        scrollbar = ttk.Scrollbar(detail_frame, orient=tk.VERTICAL, command=self.report_tree.yview)
+        self.report_tree.configure(yscrollcommand=scrollbar.set)
+        
+        self.report_tree.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        scrollbar.grid(row=1, column=1, sticky=(tk.N, tk.S))
+        
+        self.refresh_report()
+    
+    def on_priority_filter_change(self, event=None):
+        self.refresh_report()
+    
+    def get_priority_filter(self):
+        priority = self.report_priority_var.get()
+        if priority == "全部":
+            return None
+        return priority
+    
+    def refresh_report(self):
+        priority_filter = self.get_priority_filter()
+        summary = self.get_week_summary(priority_filter)
+        
+        self.week_total_sessions_label.config(text=f"总专注次数: {summary['total_focus_sessions']}")
+        self.week_total_minutes_label.config(text=f"总专注时长: {summary['total_focus_minutes']}分钟")
+        self.week_total_completed_label.config(text=f"总完成任务: {summary['total_completed_tasks']}")
+        self.week_completion_rate_label.config(text=f"整体完成率: {summary['overall_completion_rate']:.1f}%")
+        
+        for item in self.report_tree.get_children():
+            self.report_tree.delete(item)
+        
+        for day_stat in summary["daily_stats"]:
+            self.report_tree.insert("", tk.END, values=(
+                day_stat["date"],
+                day_stat["focus_sessions"],
+                day_stat["total_focus_minutes"],
+                day_stat["completed_tasks"],
+                day_stat["total_tasks"],
+                f"{day_stat['completion_rate']:.1f}"
+            ))
+        
+        self.update_charts(summary)
+    
+    def update_charts(self, summary):
+        if not MATPLOTLIB_AVAILABLE:
+            return
+        
+        try:
+            if self.chart_canvas:
+                self.chart_canvas.get_tk_widget().destroy()
+            if self.chart2_canvas:
+                self.chart2_canvas.get_tk_widget().destroy()
+            
+            dates = [s["date"][5:] for s in summary["daily_stats"]]
+            focus_minutes = [s["total_focus_minutes"] for s in summary["daily_stats"]]
+            focus_sessions = [s["focus_sessions"] for s in summary["daily_stats"]]
+            completed_tasks = [s["completed_tasks"] for s in summary["daily_stats"]]
+            total_tasks = [s["total_tasks"] for s in summary["daily_stats"]]
+            
+            fig1 = Figure(figsize=(5, 3.5), dpi=100)
+            ax1 = fig1.add_subplot(111)
+            
+            ax1.plot(dates, focus_minutes, 'b-o', linewidth=2, markersize=6, label='专注时长(分钟)')
+            ax1.plot(dates, [s * 10 for s in focus_sessions], 'g--s', linewidth=2, markersize=6, label='专注次数(x10)')
+            ax1.set_xlabel('日期')
+            ax1.set_ylabel('数值')
+            ax1.set_title('最近7天专注趋势')
+            ax1.legend()
+            ax1.grid(True, alpha=0.3)
+            plt.setp(ax1.get_xticklabels(), rotation=45)
+            fig1.tight_layout()
+            
+            self.chart_canvas = FigureCanvasTkAgg(fig1, master=self.chart1_container)
+            self.chart_canvas.draw()
+            self.chart_canvas.get_tk_widget().grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+            
+            fig2 = Figure(figsize=(5, 3.5), dpi=100)
+            ax2 = fig2.add_subplot(111)
+            
+            x = range(len(dates))
+            width = 0.35
+            
+            ax2.bar([i - width/2 for i in x], completed_tasks, width, label='完成任务数', color='#2ecc71')
+            ax2.bar([i + width/2 for i in x], total_tasks, width, label='总任务数', color='#3498db', alpha=0.7)
+            ax2.set_xlabel('日期')
+            ax2.set_ylabel('任务数')
+            ax2.set_title('最近7天任务完成情况')
+            ax2.set_xticks(x)
+            ax2.set_xticklabels(dates)
+            ax2.legend()
+            ax2.grid(True, alpha=0.3, axis='y')
+            plt.setp(ax2.get_xticklabels(), rotation=45)
+            fig2.tight_layout()
+            
+            self.chart2_canvas = FigureCanvasTkAgg(fig2, master=self.chart2_container)
+            self.chart2_canvas.draw()
+            self.chart2_canvas.get_tk_widget().grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+            
+        except Exception as e:
+            print(f"图表绘制错误: {e}")
+    
+    def export_report_csv(self):
+        default_filename = f"focus_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+        
+        file_path = filedialog.asksaveasfilename(
+            defaultextension=".csv",
+            initialfile=default_filename,
+            filetypes=[("CSV files", "*.csv"), ("All files", "*.*")],
+            title="保存报告"
+        )
+        
+        if file_path:
+            try:
+                priority_filter = self.get_priority_filter()
+                self.export_to_csv(file_path, priority_filter)
+                messagebox.showinfo("成功", f"报告已成功导出到:\n{file_path}")
+            except Exception as e:
+                messagebox.showerror("错误", f"导出失败: {str(e)}")
     
     def add_task(self):
         task_name = self.task_name_var.get().strip()
@@ -637,6 +918,119 @@ class FocusPlannerApp:
             messagebox.showinfo("成功", "设置已应用！")
         except ValueError as e:
             messagebox.showerror("错误", f"请输入有效的数字！{e}")
+    
+    def get_last_7_days_dates(self):
+        dates = []
+        today = date.today()
+        for i in range(6, -1, -1):
+            day = today - timedelta(days=i)
+            dates.append(str(day))
+        return dates
+    
+    def get_7_days_stats(self, priority_filter=None):
+        dates = self.get_last_7_days_dates()
+        stats_data = []
+        
+        for day_str in dates:
+            day_stats = {
+                "date": day_str,
+                "focus_sessions": 0,
+                "total_focus_minutes": 0,
+                "completed_tasks": 0,
+                "total_tasks": 0,
+                "completion_rate": 0.0
+            }
+            
+            if day_str == str(date.today()):
+                day_stats["focus_sessions"] = self.stats.get("focus_sessions", 0)
+                day_stats["total_focus_minutes"] = self.stats.get("total_focus_minutes", 0)
+                
+                if priority_filter:
+                    tasks_today = [t for t in self.tasks 
+                                   if t.get("created_at", "").startswith(day_str) 
+                                   and t.get("priority") == priority_filter]
+                    completed_today = [t for t in tasks_today 
+                                      if t.get("completed") and t.get("completed_at", "").startswith(day_str)]
+                    day_stats["total_tasks"] = len(tasks_today)
+                    day_stats["completed_tasks"] = len(completed_today)
+                else:
+                    day_stats["total_tasks"] = self.stats.get("total_tasks_today", 0)
+                    day_stats["completed_tasks"] = self.stats.get("completed_tasks_today", 0)
+            elif day_str in self.history_stats:
+                history = self.history_stats[day_str]
+                day_stats["focus_sessions"] = history.get("focus_sessions", 0)
+                day_stats["total_focus_minutes"] = history.get("total_focus_minutes", 0)
+                
+                if priority_filter:
+                    tasks_by_prio = history.get("tasks_by_priority", {}).get(priority_filter, 0)
+                    completed_by_prio = history.get("completed_by_priority", {}).get(priority_filter, 0)
+                    day_stats["total_tasks"] = tasks_by_prio
+                    day_stats["completed_tasks"] = completed_by_prio
+                else:
+                    day_stats["total_tasks"] = history.get("total_tasks", 0)
+                    day_stats["completed_tasks"] = history.get("completed_tasks", 0)
+            
+            if day_stats["total_tasks"] > 0:
+                day_stats["completion_rate"] = (day_stats["completed_tasks"] / day_stats["total_tasks"]) * 100
+            else:
+                day_stats["completion_rate"] = 0.0
+            
+            stats_data.append(day_stats)
+        
+        return stats_data
+    
+    def get_week_summary(self, priority_filter=None):
+        stats_data = self.get_7_days_stats(priority_filter)
+        
+        summary = {
+            "total_focus_sessions": sum(s["focus_sessions"] for s in stats_data),
+            "total_focus_minutes": sum(s["total_focus_minutes"] for s in stats_data),
+            "total_completed_tasks": sum(s["completed_tasks"] for s in stats_data),
+            "total_tasks": sum(s["total_tasks"] for s in stats_data),
+            "daily_stats": stats_data
+        }
+        
+        if summary["total_tasks"] > 0:
+            summary["overall_completion_rate"] = (summary["total_completed_tasks"] / summary["total_tasks"]) * 100
+        else:
+            summary["overall_completion_rate"] = 0.0
+        
+        return summary
+    
+    def export_to_csv(self, file_path, priority_filter=None):
+        summary = self.get_week_summary(priority_filter)
+        
+        with open(file_path, 'w', newline='', encoding='utf-8-sig') as f:
+            writer = csv.writer(f)
+            
+            writer.writerow(["专注计划助手 - 本周专注报告"])
+            writer.writerow(["生成时间", datetime.now().strftime("%Y-%m-%d %H:%M:%S")])
+            if priority_filter:
+                writer.writerow(["优先级筛选", priority_filter])
+            writer.writerow([])
+            
+            writer.writerow(["本周汇总"])
+            writer.writerow(["总专注次数", summary["total_focus_sessions"]])
+            writer.writerow(["总专注时长(分钟)", summary["total_focus_minutes"]])
+            writer.writerow(["总完成任务数", summary["total_completed_tasks"]])
+            writer.writerow(["总任务数", summary["total_tasks"]])
+            writer.writerow(["整体完成率", f"{summary['overall_completion_rate']:.1f}%"])
+            writer.writerow([])
+            
+            writer.writerow(["每日详情"])
+            writer.writerow(["日期", "专注次数", "专注时长(分钟)", "完成任务数", "总任务数", "完成率(%)"])
+            
+            for day_stat in summary["daily_stats"]:
+                writer.writerow([
+                    day_stat["date"],
+                    day_stat["focus_sessions"],
+                    day_stat["total_focus_minutes"],
+                    day_stat["completed_tasks"],
+                    day_stat["total_tasks"],
+                    f"{day_stat['completion_rate']:.1f}"
+                ])
+        
+        return True
     
     def on_closing(self):
         self.save_data()
