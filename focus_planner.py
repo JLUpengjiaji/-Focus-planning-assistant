@@ -17,6 +17,7 @@ class FocusPlannerApp:
         self.tasks_file = os.path.join(self.data_dir, "tasks.json")
         self.settings_file = os.path.join(self.data_dir, "settings.json")
         self.stats_file = os.path.join(self.data_dir, "stats.json")
+        self.timer_file = os.path.join(self.data_dir, "timer_state.json")
         
         self.ensure_data_dir()
         
@@ -35,8 +36,6 @@ class FocusPlannerApp:
             "total_tasks_today": 0
         }
         
-        self.load_data()
-        
         self.current_mode = "focus"
         self.timer_running = False
         self.timer_paused = False
@@ -44,14 +43,26 @@ class FocusPlannerApp:
         self.original_seconds = self.current_seconds
         self.timer_thread = None
         self.sessions_completed = 0
+        self.timer_was_paused = False
+        
+        self.load_data()
         
         self.selected_task_id = None
         self.editing_task = None
         
         self.setup_ui()
+        
+        if self.timer_was_paused:
+            self.mode_var.set(self.current_mode)
+            self.start_btn.config(state=tk.NORMAL)
+            self.pause_btn.config(state=tk.NORMAL, text="继续")
+        else:
+            self.mode_var.set(self.current_mode)
+        
         self.update_timer_display()
         self.refresh_task_list()
         self.update_stats_display()
+        self.session_info.config(text=f"已完成专注: {self.sessions_completed}/{self.settings['sessions_before_long_break']}")
         
         self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
     
@@ -88,6 +99,28 @@ class FocusPlannerApp:
                         self.stats["total_tasks_today"] = 0
             except:
                 pass
+        
+        if os.path.exists(self.timer_file):
+            try:
+                with open(self.timer_file, "r", encoding="utf-8") as f:
+                    timer_state = json.load(f)
+                    
+                    saved_date = timer_state.get("date")
+                    if saved_date == str(date.today()):
+                        self.current_mode = timer_state.get("current_mode", "focus")
+                        self.current_seconds = timer_state.get("current_seconds", self.settings["focus_duration"] * 60)
+                        self.original_seconds = timer_state.get("original_seconds", self.current_seconds)
+                        self.sessions_completed = timer_state.get("sessions_completed", 0)
+                        
+                        was_running = timer_state.get("timer_running", False)
+                        was_paused = timer_state.get("timer_paused", False)
+                        
+                        if was_running or was_paused:
+                            self.timer_was_paused = True
+                            self.timer_paused = True
+                            self.timer_running = False
+            except:
+                pass
     
     def save_data(self):
         self.ensure_data_dir()
@@ -100,6 +133,19 @@ class FocusPlannerApp:
         
         with open(self.stats_file, "w", encoding="utf-8") as f:
             json.dump(self.stats, f, ensure_ascii=False, indent=2)
+        
+        timer_state = {
+            "date": str(date.today()),
+            "current_mode": self.current_mode,
+            "current_seconds": self.current_seconds,
+            "original_seconds": self.original_seconds,
+            "sessions_completed": self.sessions_completed,
+            "timer_running": self.timer_running,
+            "timer_paused": self.timer_paused
+        }
+        
+        with open(self.timer_file, "w", encoding="utf-8") as f:
+            json.dump(timer_state, f, ensure_ascii=False, indent=2)
     
     def setup_ui(self):
         main_frame = ttk.Frame(self.root, padding="10")
@@ -505,6 +551,7 @@ class FocusPlannerApp:
         if self.timer_paused:
             self.pause_btn.config(text="继续")
             self.start_btn.config(state=tk.NORMAL)
+            self.save_data()
         else:
             self.pause_btn.config(text="暂停")
             self.start_btn.config(state=tk.DISABLED)
@@ -520,6 +567,7 @@ class FocusPlannerApp:
         self.update_timer_display()
         self.start_btn.config(state=tk.NORMAL)
         self.pause_btn.config(state=tk.DISABLED, text="暂停")
+        self.save_data()
     
     def on_timer_complete(self):
         self.timer_running = False
@@ -591,8 +639,8 @@ class FocusPlannerApp:
             messagebox.showerror("错误", f"请输入有效的数字！{e}")
     
     def on_closing(self):
-        self.timer_running = False
         self.save_data()
+        self.timer_running = False
         self.root.destroy()
 
 
