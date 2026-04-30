@@ -1,9 +1,9 @@
 {
   "date": "2026-04-30",
   "current_mode": "focus",
-  "current_seconds": 1495,
-  "original_seconds": 1500,
-  "sessions_completed": 0,
+  "current_seconds": 1800,
+  "original_seconds": 1800,
+  "sessions_completed": 1,
   "timer_running": false,
-  "timer_paused": true
+  "timer_paused": false
 }

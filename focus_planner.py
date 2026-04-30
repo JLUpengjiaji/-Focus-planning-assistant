@@ -11,9 +11,61 @@ try:
     import matplotlib.pyplot as plt
     from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
     from matplotlib.figure import Figure
+    from matplotlib import font_manager
+    import platform
     MATPLOTLIB_AVAILABLE = True
 except ImportError:
     MATPLOTLIB_AVAILABLE = False
+
+
+def setup_matplotlib_chinese_font():
+    if not MATPLOTLIB_AVAILABLE:
+        return
+    
+    system = platform.system()
+    font_path = None
+    
+    if system == "Windows":
+        font_candidates = [
+            "C:/Windows/Fonts/msyh.ttc",
+            "C:/Windows/Fonts/simhei.ttf",
+            "C:/Windows/Fonts/simsun.ttc",
+        ]
+        for candidate in font_candidates:
+            if os.path.exists(candidate):
+                font_path = candidate
+                break
+    elif system == "Darwin":
+        font_candidates = [
+            "/System/Library/Fonts/PingFang.ttc",
+            "/System/Library/Fonts/STHeiti Light.ttc",
+        ]
+        for candidate in font_candidates:
+            if os.path.exists(candidate):
+                font_path = candidate
+                break
+    else:
+        font_candidates = [
+            "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        ]
+        for candidate in font_candidates:
+            if os.path.exists(candidate):
+                font_path = candidate
+                break
+    
+    if font_path:
+        try:
+            font_prop = font_manager.FontProperties(fname=font_path)
+            plt.rcParams['font.family'] = font_prop.get_name()
+            plt.rcParams['axes.unicode_minus'] = False
+            return font_prop
+        except:
+            pass
+    
+    plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei', 'Arial Unicode MS', 'DejaVu Sans']
+    plt.rcParams['axes.unicode_minus'] = False
+    return None
 
 class FocusPlannerApp:
     def __init__(self, root):
@@ -56,6 +108,7 @@ class FocusPlannerApp:
         self.timer_thread = None
         self.sessions_completed = 0
         self.timer_was_paused = False
+        self.font_prop = setup_matplotlib_chinese_font()
         
         self.load_data()
         
@@ -552,15 +605,19 @@ class FocusPlannerApp:
             completed_tasks = [s["completed_tasks"] for s in summary["daily_stats"]]
             total_tasks = [s["total_tasks"] for s in summary["daily_stats"]]
             
+            font_kwargs = {}
+            if self.font_prop:
+                font_kwargs = {"fontproperties": self.font_prop}
+            
             fig1 = Figure(figsize=(5, 3.5), dpi=100)
             ax1 = fig1.add_subplot(111)
             
-            ax1.plot(dates, focus_minutes, 'b-o', linewidth=2, markersize=6, label='专注时长(分钟)')
-            ax1.plot(dates, [s * 10 for s in focus_sessions], 'g--s', linewidth=2, markersize=6, label='专注次数(x10)')
-            ax1.set_xlabel('日期')
-            ax1.set_ylabel('数值')
-            ax1.set_title('最近7天专注趋势')
-            ax1.legend()
+            ax1.plot(dates, focus_minutes, 'b-o', linewidth=2, markersize=6)
+            ax1.plot(dates, [s * 10 for s in focus_sessions], 'g--s', linewidth=2, markersize=6)
+            ax1.set_xlabel('日期', **font_kwargs)
+            ax1.set_ylabel('数值', **font_kwargs)
+            ax1.set_title('最近7天专注趋势', **font_kwargs)
+            ax1.legend(['专注时长(分钟)', '专注次数(x10)'], prop=self.font_prop)
             ax1.grid(True, alpha=0.3)
             plt.setp(ax1.get_xticklabels(), rotation=45)
             fig1.tight_layout()
@@ -575,14 +632,14 @@ class FocusPlannerApp:
             x = range(len(dates))
             width = 0.35
             
-            ax2.bar([i - width/2 for i in x], completed_tasks, width, label='完成任务数', color='#2ecc71')
-            ax2.bar([i + width/2 for i in x], total_tasks, width, label='总任务数', color='#3498db', alpha=0.7)
-            ax2.set_xlabel('日期')
-            ax2.set_ylabel('任务数')
-            ax2.set_title('最近7天任务完成情况')
+            ax2.bar([i - width/2 for i in x], completed_tasks, width, color='#2ecc71')
+            ax2.bar([i + width/2 for i in x], total_tasks, width, color='#3498db', alpha=0.7)
+            ax2.set_xlabel('日期', **font_kwargs)
+            ax2.set_ylabel('任务数', **font_kwargs)
+            ax2.set_title('最近7天任务完成情况', **font_kwargs)
             ax2.set_xticks(x)
             ax2.set_xticklabels(dates)
-            ax2.legend()
+            ax2.legend(['完成任务数', '总任务数'], prop=self.font_prop)
             ax2.grid(True, alpha=0.3, axis='y')
             plt.setp(ax2.get_xticklabels(), rotation=45)
             fig2.tight_layout()
